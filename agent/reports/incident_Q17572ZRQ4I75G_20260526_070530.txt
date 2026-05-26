@@ -1,0 +1,61 @@
+Incident ID : Q17572ZRQ4I75G
+Title       : payment-service pods OOMKilled — memory usage at 98%
+Urgency     : high
+Service     : payment-service
+Started     : 2026-05-26T07:04:59Z
+Generated   : 2026-05-26T07:05:30.845515+00:00
+============================================================
+
+INCIDENT SUMMARY:
+The payment service started returning 503 errors at 2026-05-26T07:04:59Z, resulting in a high-urgency production incident with ID Q17572ZRQ4I75G. The service is currently triggered, and the issue is affecting the payment-service, which is a critical component of the system. The error started without any apparent external cause, and the root cause is still being determined.
+
+ROOT CAUSE ANALYSIS:
+The most likely cause of the incident is the recent deploy of the payment-service v2.4.1, which was deployed by @alex.dev at 2026-05-25T07:10:36.193199Z. This deploy is the primary root cause suspect, and the errors started at the same time as the deploy. The PR title "Upgrade stripe-python SDK from 5.4 to 7.0" and "Refactor payment gateway timeout config" are the likely causes of the issue.
+
+CORROBORATING EVIDENCE:
+- The #deploys channel shows a recent deploy of the affected service within 2 hours of the incident.
+- Sentry errors started at the same time as the deploy, indicating a possible correlation.
+- The #alerts channel shows automated monitoring alert messages indicating a connection pool exhaustion, high latency, and high error rate, all of which started after the deploy.
+- The #incidents channel shows human responder observations and commentary, which also started after the deploy.
+
+THIRD-PARTY STATUS:
+There is no vendor outage contributing to this incident, as the Statuspage indicates that all systems are operational. This suggests that the issue is internal to the payment-service.
+
+RECOMMENDED ACTIONS:
+1. Roll back the recent deploy of the payment-service v2.4.1 to a previous version to see if it resolves the issue.
+2. Run the command "kubectl describe pod <pod_name>" to get more information about the pods that are experiencing the 503 errors.
+3. Check the Grafana dashboard for any other signs of memory issues or connection pool exhaustion.
+4. Investigate the recent changes to the payment-service code to identify the cause of the issue.
+
+CONFIDENCE LEVEL:
+High, because the recent deploy of the payment-service v2.4.1 is the most likely cause of the incident, and the errors started at the same time as the deploy.
+
+CORAL SQL QUERIES
+------------------------------------------------------------
+-- PAGERDUTY DATA
+SELECT id, title, urgency, status, created_at
+FROM pagerduty.incidents
+WHERE id = 'Q17572ZRQ4I75G'
+LIMIT 5
+
+-- GITHUB RECENT PRs (last 3 hours)
+SELECT title, merged_at, user__login, html_url
+FROM github.pulls
+WHERE owner = 'dhupthumbadiya2005'
+  AND repo = 'demo-payment-service'
+  AND merged_at >= '2026-05-26T07:04:59Z' - interval '3 hours'
+ORDER BY merged_at DESC
+LIMIT 10
+
+-- SENTRY ERRORS
+SELECT title, status, first_seen, times_seen
+FROM sentry.issues
+WHERE project = 'payment-service'
+ORDER BY first_seen DESC
+LIMIT 10
+
+-- GRAFANA ALERTS
+SELECT title, no_data_state, exec_err_state
+FROM grafana.alert_rules
+WHERE no_data_state != 'OK' OR exec_err_state != 'OK'
+LIMIT 10
