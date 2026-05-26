@@ -16,6 +16,7 @@ if not slack_token:
 client = WebClient(token=slack_token, ssl=ssl_context)
 
 def get_channel_id(channel_name):
+    """Return the Slack channel ID for a channel name."""
     response = client.conversations_list()
     for channel in response["channels"]:
         if channel["name"] == channel_name:
@@ -23,6 +24,7 @@ def get_channel_id(channel_name):
     raise Exception(f"Channel #{channel_name} not found. Make sure the bot is invited to it.")
 
 def post_message(channel_id, text):
+    """Post one message to Slack and pause briefly for rate limits."""
     client.chat_postMessage(channel=channel_id, text=text)
     time.sleep(1)
 

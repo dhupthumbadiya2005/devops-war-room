@@ -1,0 +1,875 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DevOps War Room</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #111820;
+      --surface-hover: #1c2128;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --red: #f85149;
+      --orange: #d29922;
+      --green: #3fb950;
+      --blue: #58a6ff;
+      --purple: #a371f7;
+      --grey: #6e7681;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, system-ui, sans-serif;
+      padding-bottom: 54px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      min-height: 68px;
+      display: grid;
+      grid-template-columns: minmax(210px, 1fr) auto minmax(230px, 1fr);
+      align-items: center;
+      gap: 20px;
+      padding: 12px 24px;
+      background: rgba(13, 17, 23, 0.94);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+    }
+
+    .brand { font-weight: 800; font-size: 20px; white-space: nowrap; }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 4px;
+      background: #0b1118;
+    }
+
+    .tab {
+      border: 0;
+      border-radius: 6px;
+      padding: 10px 14px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-family: "JetBrains Mono", monospace;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0;
+      transition: all 0.15s;
+    }
+
+    .tab:hover { color: var(--text); }
+    .tab.active {
+      color: var(--text);
+      background: var(--surface);
+      box-shadow: inset 0 0 0 1px var(--border);
+    }
+
+    .right-status {
+      justify-self: end;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      color: var(--muted);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    .live-state { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+    .dot { width: 10px; height: 10px; border-radius: 999px; background: var(--green); }
+    .dot.red { background: var(--red); animation: pulse 1.35s infinite; }
+    .dot.yellow { background: var(--orange); animation: pulse 1.35s infinite; }
+
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(248, 81, 73, 0.5); }
+      50% { box-shadow: 0 0 0 8px rgba(248, 81, 73, 0); }
+    }
+
+    main { max-width: 1440px; margin: 0 auto; padding: 28px 24px; }
+    .view { display: none; }
+    .view.active { display: block; }
+
+    h1 { margin: 0 0 22px; font-size: 30px; letter-spacing: 0; }
+    h2, h3 { letter-spacing: 0; }
+
+    .incident-list { display: grid; gap: 14px; }
+
+    .incident-card {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 16px;
+      padding: 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--orange);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+    }
+
+    .incident-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+      border-color: var(--grey);
+    }
+
+    .incident-card.critical { border-left-color: var(--red); }
+    .incident-card.high { border-left-color: var(--orange); }
+    .incident-card.resolved { border-left-color: var(--green); }
+
+    .incident-title { font-size: 20px; font-weight: 800; margin-bottom: 8px; }
+    .meta-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; color: var(--muted); }
+
+    .badge, .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 26px;
+      border-radius: 999px;
+      padding: 4px 9px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      background: #0f151d;
+    }
+
+    .badge.critical { color: var(--red); border-color: rgba(248, 81, 73, 0.45); background: rgba(248, 81, 73, 0.1); }
+    .badge.high { color: var(--orange); border-color: rgba(210, 153, 34, 0.45); background: rgba(210, 153, 34, 0.1); }
+    .badge.low { color: var(--green); border-color: rgba(63, 185, 80, 0.45); background: rgba(63, 185, 80, 0.1); }
+    .pill.hit { color: var(--green); border-color: rgba(63, 185, 80, 0.45); }
+    .pill.empty { color: var(--grey); }
+
+    .button {
+      align-self: center;
+      min-width: 116px;
+      border: 1px solid rgba(88, 166, 255, 0.5);
+      background: rgba(88, 166, 255, 0.12);
+      color: var(--blue);
+      border-radius: 6px;
+      padding: 10px 12px;
+      cursor: pointer;
+      font-weight: 800;
+      font-family: inherit;
+      transition: all 0.15s;
+    }
+
+    .button:hover {
+      background: rgba(88, 166, 255, 0.2);
+      border-color: rgba(88, 166, 255, 0.7);
+    }
+
+    .empty-state {
+      min-height: 420px;
+      display: grid;
+      place-content: center;
+      text-align: center;
+      color: var(--green);
+    }
+
+    .empty-state .check { font-size: 48px; animation: softPulse 2s infinite; }
+    .empty-state p { color: var(--muted); margin-top: 8px; }
+
+    @keyframes softPulse {
+      0%, 100% { opacity: 0.65; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.04); }
+    }
+
+    .error-state {
+      min-height: 420px;
+      display: grid;
+      place-content: center;
+      text-align: center;
+      color: var(--red);
+    }
+
+    .loading-state {
+      min-height: 420px;
+      display: grid;
+      place-content: center;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    /* Enhanced Report Page */
+    .report-header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .back-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 8px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      transition: all 0.15s;
+    }
+
+    .back-button:hover {
+      border-color: var(--blue);
+      color: var(--blue);
+      background: var(--surface-hover);
+    }
+
+    .report-layout {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      position: sticky;
+      top: 92px;
+    }
+
+    .panel-header {
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .panel-title {
+      font-size: 18px;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+
+    .panel-subtitle {
+      font-size: 13px;
+      color: var(--muted);
+      font-family: "JetBrains Mono", monospace;
+    }
+
+    .kv { display: grid; gap: 16px; }
+    .kv-item { display: grid; gap: 4px; }
+    .label { color: var(--muted); font-size: 11px; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px; }
+    .value { font-family: "JetBrains Mono", monospace; font-size: 14px; overflow-wrap: anywhere; }
+
+    .source-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 20px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+    }
+
+    .source-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      background: #0f151d;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 13px;
+      color: var(--muted);
+      transition: all 0.15s;
+    }
+
+    .source-box.ok { 
+      color: var(--green); 
+      border-color: rgba(63, 185, 80, 0.4);
+      background: rgba(63, 185, 80, 0.08);
+    }
+
+    .source-box:hover { border-color: var(--grey); }
+
+    .section-stack { display: grid; gap: 16px; }
+
+    .section-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--grey);
+      border-radius: 12px;
+      padding: 24px;
+      transition: border-color 0.15s;
+    }
+
+    .section-card:hover { border-color: var(--grey); }
+    .section-card.summary { border-left-color: var(--blue); }
+    .section-card.root_cause { border-left-color: var(--red); }
+    .section-card.evidence { border-left-color: var(--orange); }
+    .section-card.third_party { border-left-color: var(--purple); }
+    .section-card.actions { border-left-color: var(--green); }
+    .section-card.confidence { border-left-color: var(--grey); }
+
+    .section-card h3 {
+      margin: 0 0 14px;
+      font-size: 13px;
+      font-family: "JetBrains Mono", monospace;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+    }
+
+    .section-card p, .section-card li {
+      color: #c9d1d9;
+      line-height: 1.7;
+      margin: 0;
+    }
+
+    .section-card ol {
+      margin: 0;
+      padding-left: 24px;
+    }
+
+    .section-card ol li {
+      margin-bottom: 12px;
+      padding-left: 8px;
+    }
+
+    .section-card ol li:last-child { margin-bottom: 0; }
+
+    .confidence-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 20px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 18px;
+      font-weight: 800;
+      background: #0f151d;
+    }
+
+    .confidence-badge .indicator {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+
+    .confidence-badge.high .indicator { background: var(--green); }
+    .confidence-badge.medium .indicator { background: var(--orange); }
+    .confidence-badge.low .indicator { background: var(--red); }
+
+    pre {
+      margin: 0;
+      padding: 20px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #0a0f14;
+      color: #c9d1d9;
+      font-family: "JetBrains Mono", monospace;
+      line-height: 1.7;
+      font-size: 13px;
+    }
+
+
+    /* Sources View */
+    .sources-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .source-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      transition: all 0.15s;
+    }
+
+    .source-card:hover { border-color: var(--grey); }
+    .source-card.error { border-left: 4px solid var(--red); }
+    .source-card.connected { border-left: 4px solid var(--green); }
+
+    .source-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 16px;
+    }
+
+    .source-icon { font-size: 32px; line-height: 1; }
+    .source-name { font-size: 18px; font-weight: 800; margin-top: 12px; }
+
+    .source-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(63, 185, 80, 0.1);
+      color: var(--green);
+      border: 1px solid rgba(63, 185, 80, 0.3);
+    }
+
+    .source-status.error {
+      background: rgba(248, 81, 73, 0.1);
+      color: var(--red);
+      border-color: rgba(248, 81, 73, 0.3);
+    }
+
+    .source-status .dot {
+      width: 8px;
+      height: 8px;
+    }
+
+    .source-meta {
+      display: grid;
+      gap: 12px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .last-updated {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 16px;
+      font-family: "JetBrains Mono", monospace;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 24px;
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px 20px;
+      text-align: center;
+    }
+
+    .stat-number { font-size: 40px; font-weight: 900; color: var(--blue); }
+    .stat-label { color: var(--muted); margin-top: 8px; font-size: 14px; }
+
+    .footer {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      background: rgba(13, 17, 23, 0.96);
+      color: var(--muted);
+      text-align: center;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+    }
+
+    .refresh-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .refresh-indicator.spinning::before {
+      content: "↻";
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    @media (max-width: 1024px) {
+      .report-layout { grid-template-columns: 1fr; }
+      .panel { position: static; }
+      .sources-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 768px) {
+      .topbar { grid-template-columns: 1fr; justify-items: start; }
+      .right-status { justify-self: start; }
+      .tabs { width: 100%; overflow-x: auto; }
+      .sources-grid, .stats { grid-template-columns: 1fr; }
+      .incident-card { grid-template-columns: 1fr; }
+      .report-header { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="topbar">
+    <div class="brand">⚔️ DevOps War Room</div>
+    <div class="tabs">
+      <button class="tab active" data-view="feed">LIVE FEED</button>
+      <button class="tab" data-view="report">REPORT</button>
+      <button class="tab" data-view="sources">SOURCES</button>
+    </div>
+    <div class="right-status">
+      <span class="live-state"><span id="liveDot" class="dot"></span><span id="liveLabel">ALL CLEAR</span></span>
+      <span id="utcClock">--:--:-- UTC</span>
+    </div>
+  </nav>
+
+  <main>
+    <section id="feedView" class="view active">
+      <h1>Active Incidents</h1>
+      <div id="incidentList" class="incident-list">
+        <div class="loading-state">Loading incidents...</div>
+      </div>
+    </section>
+
+    <section id="reportView" class="view">
+      <div class="report-header">
+        <button class="back-button" onclick="setView('feed')">← Back to Live Feed</button>
+      </div>
+      <div id="reportContent">
+        <div class="empty-state">
+          <div class="check">↗</div>
+          <h2>Select an incident</h2>
+          <p>Choose an incident from the live feed to view the full report.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="sourcesView" class="view">
+      <h1>Connected Sources</h1>
+      <div id="sourcesGrid" class="sources-grid">
+        <div class="loading-state" style="grid-column: 1/-1;">Loading sources...</div>
+      </div>
+      <div class="last-updated">
+        <span class="refresh-indicator" id="refreshIndicator"></span>
+        Last updated: <span id="lastUpdated">--</span>
+      </div>
+      <div class="stats">
+        <div class="stat-card"><div class="stat-number">20%</div><div class="stat-label">more accurate</div></div>
+        <div class="stat-card"><div class="stat-number">2×</div><div class="stat-label">more cost efficient</div></div>
+        <div class="stat-card"><div class="stat-number">42%</div><div class="stat-label">lower latency</div></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Powered by Coral SQL · PagerDuty · GitHub · Sentry · Slack · Grafana · Statuspage · Built for Pirates of the Coral-bean 2025
+  </footer>
+
+  <script>
+    const state = { incidents: [], selected: null, sources: [] };
+    const sourceNames = ["PagerDuty", "GitHub", "Sentry", "Slack", "Grafana", "Statuspage"];
+    let sourcesRefreshInterval = null;
+
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[char]);
+    }
+
+    function setView(name) {
+      document.querySelectorAll(".tab").forEach(tab => tab.classList.toggle("active", tab.dataset.view === name));
+      document.querySelectorAll(".view").forEach(view => view.classList.remove("active"));
+      document.getElementById(`${name}View`).classList.add("active");
+      
+      // Manage sources auto-refresh
+      if (name === "sources") {
+        startSourcesRefresh();
+      } else {
+        stopSourcesRefresh();
+      }
+    }
+
+    function startSourcesRefresh() {
+      if (sourcesRefreshInterval) return;
+      loadSources(); // Immediate load
+      sourcesRefreshInterval = setInterval(loadSources, 10000); // Every 10 seconds
+    }
+
+    function stopSourcesRefresh() {
+      if (sourcesRefreshInterval) {
+        clearInterval(sourcesRefreshInterval);
+        sourcesRefreshInterval = null;
+      }
+    }
+
+    function urgencyClass(urgency) {
+      const value = String(urgency || "low").toLowerCase();
+      if (value.includes("critical")) return "critical";
+      if (value.includes("high")) return "high";
+      return "low";
+    }
+
+    function timeAgo(value) {
+      if (!value) return "unknown";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "unknown";
+      const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+      if (seconds < 60) return `${seconds}s ago`;
+      const minutes = Math.floor(seconds / 60);
+      if (minutes < 60) return `${minutes}m ago`;
+      const hours = Math.floor(minutes / 60);
+      if (hours < 24) return `${hours}h ago`;
+      return `${Math.floor(hours / 24)}d ago`;
+    }
+
+    function renderLiveState() {
+      const active = state.incidents.length > 0;
+      document.getElementById("liveDot").classList.toggle("red", active);
+      document.getElementById("liveLabel").textContent = active ? "LIVE" : "ALL CLEAR";
+    }
+
+    function renderIncidents() {
+      const container = document.getElementById("incidentList");
+      renderLiveState();
+      if (!state.incidents.length) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="check">✓</div>
+            <h2>All systems operational</h2>
+            <p>No active incidents detected.</p>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = state.incidents.map(incident => {
+        const urgency = urgencyClass(incident.urgency);
+        const sources = ["GitHub", "Sentry", "Slack"].map(name => {
+          const hit = (incident.sources_hit || []).includes(name);
+          return `<span class="pill ${hit ? "hit" : "empty"}">${name} ${hit ? "✓" : "—"}</span>`;
+        }).join("");
+        return `
+          <article class="incident-card ${urgency}" onclick="loadIncident('${escapeHtml(incident.id)}')">
+            <div>
+              <div class="incident-title">${escapeHtml(incident.title)}</div>
+              <div class="meta-row">
+                <span class="badge ${urgency}">${escapeHtml((incident.urgency || "low").toUpperCase())}</span>
+                <span>${timeAgo(incident.started_at || incident.generated_at)}</span>
+                ${sources}
+              </div>
+            </div>
+            <button class="button" onclick="event.stopPropagation(); loadIncident('${escapeHtml(incident.id)}')">View Report</button>
+          </article>`;
+      }).join("");
+    }
+
+    function renderSection(key, title, content) {
+      if (!content || content.trim() === "") {
+        content = "No details available.";
+      }
+      if (key === "actions") {
+        const items = String(content).split(/\n+/).map(line => line.replace(/^\d+\.\s*/, "").trim()).filter(Boolean);
+        if (items.length === 0) items.push("No actions specified.");
+        return `<article class="section-card ${key}"><h3>${title}</h3><ol>${items.map(item => `<li>${escapeHtml(item)}</li>`).join("")}</ol></article>`;
+      }
+      if (key === "confidence") {
+        const confidenceText = String(content).split('\n')[0].trim() || "Unknown";
+        const confidenceLevel = confidenceText.toLowerCase().includes('high') ? 'high' : 
+                               confidenceText.toLowerCase().includes('low') ? 'low' : 'medium';
+        return `<article class="section-card ${key}"><h3>${title}</h3><div class="confidence-badge ${confidenceLevel}"><span class="indicator"></span>${escapeHtml(confidenceText)}</div></article>`;
+      }
+      return `<article class="section-card ${key}"><h3>${title}</h3><p>${escapeHtml(content).replace(/\n/g, "<br>")}</p></article>`;
+    }
+
+
+    function renderReport(incident) {
+      const sources = sourceNames.map(name => {
+        const ok = (incident.sources_hit || []).includes(name);
+        return `<div class="source-box ${ok ? "ok" : ""}">${name} ${ok ? "✓" : "—"}</div>`;
+      }).join("");
+      const sections = incident.sections || {};
+      
+      document.getElementById("reportContent").innerHTML = `
+        <div class="report-layout">
+          <aside class="panel">
+            <div class="panel-header">
+              <div class="panel-title">Incident Details</div>
+              <div class="panel-subtitle">${escapeHtml(incident.id)}</div>
+            </div>
+            <div class="kv">
+              <div class="kv-item">
+                <span class="label">Title</span>
+                <span class="value">${escapeHtml(incident.title)}</span>
+              </div>
+              <div class="kv-item">
+                <span class="label">Service</span>
+                <span class="value">${escapeHtml(incident.service || "unknown")}</span>
+              </div>
+              <div class="kv-item">
+                <span class="label">Urgency</span>
+                <span class="value"><span class="badge ${urgencyClass(incident.urgency)}">${escapeHtml((incident.urgency || "unknown").toUpperCase())}</span></span>
+              </div>
+              <div class="kv-item">
+                <span class="label">Started</span>
+                <span class="value">${escapeHtml(incident.started_at || "unknown")}</span>
+              </div>
+              <div class="kv-item">
+                <span class="label">Elapsed</span>
+                <span class="value">${timeAgo(incident.started_at || incident.generated_at)}</span>
+              </div>
+            </div>
+            <div class="source-grid">${sources}</div>
+          </aside>
+          <div class="section-stack">
+            ${renderSection("summary", "📋 Incident Summary", sections.summary)}
+            ${renderSection("root_cause", "🔍 Root Cause Analysis", sections.root_cause)}
+            ${renderSection("evidence", "📝 Corroborating Evidence", sections.evidence)}
+            ${renderSection("third_party", "🌐 Third-Party Status", sections.third_party)}
+            ${renderSection("actions", "⚡ Recommended Actions", sections.actions)}
+            ${renderSection("confidence", "📊 Confidence Level", sections.confidence)}
+          </div>
+        </div>`;
+    }
+
+    async function loadIncident(id) {
+      try {
+        document.getElementById("reportContent").innerHTML = '<div class="loading-state">Loading report...</div>';
+        const response = await fetch(`/api/incidents/${encodeURIComponent(id)}`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        state.selected = await response.json();
+        renderReport(state.selected);
+        setView("report");
+      } catch (error) {
+        console.error("Failed to load incident", error);
+        document.getElementById("reportContent").innerHTML = `
+          <div class="error-state">
+            <div class="check">⚠</div>
+            <h2>Failed to load incident</h2>
+            <p>${escapeHtml(error.message)}</p>
+          </div>`;
+        setView("report");
+      }
+    }
+
+    function renderSources() {
+      const grid = document.getElementById("sourcesGrid");
+      const lastUpdated = document.getElementById("lastUpdated");
+      
+      lastUpdated.textContent = new Date().toLocaleTimeString();
+      
+      if (!state.sources.length) {
+        grid.innerHTML = '<div class="empty-state" style="grid-column: 1/-1;"><p>No source data available.</p></div>';
+        return;
+      }
+      
+      const connectedCount = state.sources.filter(s => s.status === "connected").length;
+      
+      grid.innerHTML = state.sources.map(source => {
+        const isConnected = source.status === "connected";
+        return `
+        <article class="source-card ${isConnected ? 'connected' : 'error'}">
+          <div class="source-head">
+            <div class="source-icon">${source.icon}</div>
+            <div class="source-status ${isConnected ? '' : 'error'}">
+              <span class="dot ${isConnected ? '' : 'red'}"></span>
+              ${isConnected ? 'Connected' : 'Error'}
+            </div>
+          </div>
+          <div class="source-name">${escapeHtml(source.name)}</div>
+          <div class="source-meta">
+            <div class="kv-item">
+              <span class="label">Last Check</span>
+              <span class="value">${timeAgo(source.last_queried)}</span>
+            </div>
+          </div>
+        </article>`;
+      }).join("");
+      
+      // Update page title with connection status
+      if (connectedCount === state.sources.length) {
+        document.getElementById("liveDot").className = "dot";
+      } else {
+        document.getElementById("liveDot").className = "dot yellow";
+      }
+    }
+
+    async function loadIncidents() {
+      try {
+        const container = document.getElementById("incidentList");
+        container.innerHTML = '<div class="loading-state">Loading incidents...</div>';
+        const response = await fetch("/api/incidents");
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        state.incidents = await response.json();
+        renderIncidents();
+      } catch (error) {
+        console.error("Failed to load incidents", error);
+        document.getElementById("incidentList").innerHTML = `
+          <div class="error-state">
+            <div class="check">⚠</div>
+            <h2>Failed to load incidents</h2>
+            <p>${escapeHtml(error.message)}</p>
+            <p style="font-size: 14px; margin-top: 16px;">Make sure the dashboard server is running on port 8000</p>
+          </div>`;
+        renderLiveState();
+      }
+    }
+
+    async function loadSources() {
+      const indicator = document.getElementById("refreshIndicator");
+      indicator.classList.add("spinning");
+      
+      try {
+        const response = await fetch("/api/sources");
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        state.sources = await response.json();
+        renderSources();
+      } catch (error) {
+        console.error("Failed to load sources", error);
+        document.getElementById("sourcesGrid").innerHTML = `
+          <div class="error-state" style="grid-column: 1/-1;">
+            <div class="check">⚠</div>
+            <h2>Failed to load sources</h2>
+            <p>${escapeHtml(error.message)}</p>
+          </div>`;
+      } finally {
+        setTimeout(() => indicator.classList.remove("spinning"), 500);
+      }
+    }
+
+    function tickClock() {
+      document.getElementById("utcClock").textContent = new Date().toISOString().slice(11, 19) + " UTC";
+    }
+
+    document.querySelectorAll(".tab").forEach(tab => {
+      tab.addEventListener("click", () => setView(tab.dataset.view));
+    });
+
+    tickClock();
+    setInterval(tickClock, 1000);
+    loadIncidents();
+    setInterval(loadIncidents, 15000);
+    
+    // Initial load
+    loadSources();
+  </script>
+</body>
+</html>
