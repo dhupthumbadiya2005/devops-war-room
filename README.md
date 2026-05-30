@@ -2,73 +2,68 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Coral](https://img.shields.io/badge/powered_by-Coral_SQL-orange)
 
-# DevOps War Room — Autonomous Incident Commander
+# DevOps War Room
 
-## What it does
+Autonomous incident commander for production incidents. The agent watches PagerDuty, correlates data across Coral sources, checks Stripe Statuspage, generates a specific root-cause report with Groq, posts it to Slack, and renders the investigation in a professional web dashboard with an incident timeline.
 
-DevOps War Room detects production alerts from PagerDuty automatically, runs one Coral SQL cross-source JOIN across 5 sources simultaneously, generates a structured root-cause report in under 30 seconds, posts the report to Slack, and displays it in a web dashboard. It also checks third-party vendor status through a custom Statuspage source spec so responders can quickly separate internal regressions from external vendor outages.
+## What It Does
+
+- Detects active PagerDuty incidents for `payment-service`.
+- Queries GitHub, Sentry, Slack, Grafana, PagerDuty, and Statuspage through Coral SQL.
+- Uses Stripe public status data to separate internal regressions from vendor outages.
+- Generates plain-text incident reports with root cause, evidence, actions, and confidence.
+- Shows incident reports and a timeline view in the dashboard at `http://localhost:8000`.
+- Provides two realistic end-to-end demo scenarios that seed every source.
 
 ## Architecture
 
 ```text
-Production Alert (PagerDuty)
-         ↓
-   Agent detects trigger
-         ↓
-   Coral SQL JOIN query
-   ┌─────┴──────┐
-   │  5 sources │
-   │  in one    │
-   │  query     │
-   └─────┬──────┘
-PagerDuty │ GitHub │ Sentry │ Slack │ Grafana
-         ↓
-  Unified result table
-         ↓
-  + Statuspage check
-  (custom source spec)
-         ↓
-  Groq llama-3.3-70b
-  generates report
-         ↓
-  Slack + Dashboard
+PagerDuty incident
+      ↓
+Python agent
+      ↓
+Coral SQL source checks
+      ↓
+GitHub + Sentry + Slack + Grafana + Statuspage
+      ↓
+Groq report generation
+      ↓
+Slack report + Dashboard timeline
 ```
 
 ## Sources
 
-| Source | Type | What it provides | Auth required |
-|--------|------|------------------|---------------|
-| PagerDuty | Bundled Coral source | Triggered incidents, urgency, service metadata | Yes |
-| GitHub | Bundled Coral source | Pull requests, commits, authors, merge timestamps | Yes |
-| Sentry | Bundled Coral source | Issues, error titles, first-seen time, event counts | Yes |
-| Slack | Bundled Coral source | Incident-channel messages and responder context | Yes |
-| Grafana | Bundled Coral source | Alert rules, alert state, dashboard signal | Yes |
-| Statuspage | Custom source spec, public API | Vendor status, components, incidents, maintenance | No |
+| Source | What the agent uses |
+| --- | --- |
+| PagerDuty | Triggered incidents and service urgency |
+| GitHub | Recent merged PRs for `dhupthumbadiya2005/demo-payment-service` |
+| Sentry | `payment-service` issue titles, levels, counts, and first/last seen times |
+| Slack | `#incidents`, `#alerts`, and `#deploys` channel context |
+| Grafana | Payment service alert rule titles and firing signals |
+| Statuspage | Stripe public status showing vendor health |
 
 ## Setup
 
-1. Clone the repo.
-
 ```bash
-git clone <repo-url>
-cd devops-war-room
-```
-
-2. Install Python dependencies.
-
-```bash
+python -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-3. Copy `.env.example` to `.env` and fill in credentials.
+Create `.env` with these values:
 
 ```bash
-cp .env.example .env
+GITHUB_TOKEN=...
+SLACK_TOKEN=...
+SENTRY_DSN=...
+PAGERDUTY_PAYMENT_SERVICE_INTEGRATION_KEY=...
+GROQ_API_KEY=...
+GITHUB_USERNAME=dhupthumbadiya2005
+GITHUB_REPO=demo-payment-service
+SLACK_CHANNEL=incidents
 ```
 
-4. Add Coral sources for the six data sources.
-
-The official Coral quickstart uses `coral source add --interactive <source>` for bundled sources. Add the bundled sources:
+Add the Coral sources:
 
 ```bash
 coral source add --interactive pagerduty
@@ -76,32 +71,77 @@ coral source add --interactive github
 coral source add --interactive sentry
 coral source add --interactive slack
 coral source add --interactive grafana
-```
 
-Add the custom Statuspage source:
-
-```bash
-STATUSPAGE_BASE_URL="https://status.openai.com" \
+STATUSPAGE_BASE_URL="https://status.stripe.com" \
   coral source add --file ./sources/statuspage/manifest.yaml
 ```
 
-Check what Coral registered:
+Verify every source before a demo:
 
 ```bash
-coral sql "SELECT DISTINCT schema_name FROM coral.tables"
+python scripts/test_all_sources.py
 ```
 
-5. Run the demo.
+## Run The App
+
+Start the dashboard:
 
 ```bash
-bash scripts/run_demo.sh
+uvicorn dashboard.server:app --reload --port 8000
 ```
 
-## Custom Source: Statuspage
+Start the incident agent in another terminal:
 
-The Statuspage source spec adds public Atlassian Statuspage APIs to Coral so the agent can detect third-party outages during incident triage. That matters because many production incidents look internal until responders check vendor health; this source lets the agent query vendor status, degraded components, active incidents, and maintenance windows beside PagerDuty, GitHub, Sentry, Slack, and Grafana. PR: https://github.com/withcoral/coral/pulls
+```bash
+python agent/main.py
+```
 
-## Built for
+Open the dashboard:
 
-Pirates of the Coral-bean Hackathon — May 2025  
-WeMakeDevs × Coral
+```text
+http://localhost:8000
+```
+
+## Demo Scenarios
+
+Scenario 1 creates a bad deploy that reduces payment gateway timeout from 30s to 3s, sends timeout errors to Sentry, posts deploy/alert/incident Slack context, and triggers PagerDuty.
+
+```bash
+bash scripts/run_scenario.sh 1
+```
+
+Scenario 2 upgrades `stripe-python` from 5.4.0 to 7.0.0, simulates OOMKilled and webhook queue overflow errors, posts memory-leak Slack context, and triggers PagerDuty.
+
+```bash
+bash scripts/run_scenario.sh 2
+```
+
+Clean up triggered incidents and stale local reports:
+
+```bash
+bash scripts/run_scenario.sh clean
+```
+
+## Script Inventory
+
+| Script | Purpose |
+| --- | --- |
+| `scripts/test_all_sources.py` | Read-only Coral source diagnostic across all sources |
+| `scripts/scenario_1_bad_deploy.py` | Seeds the timeout cascade incident |
+| `scripts/scenario_2_memory_leak.py` | Seeds the SDK memory leak incident |
+| `scripts/cleanup_scenarios.py` | Resolves scenario PagerDuty incidents and deletes stale reports |
+| `scripts/run_scenario.sh` | Master runner for scenarios and cleanup |
+
+## Dashboard
+
+The dashboard includes:
+
+- Live Feed: current incident reports and source coverage.
+- Timeline: deploys, alerts, Sentry errors, Slack updates, and report generation in order.
+- Report: structured root cause, evidence, third-party status, actions, and confidence.
+- Sources: Coral connectivity and table availability.
+
+## Built For
+
+Pirates of the Coral-bean Hackathon  
+WeMakeDevs x Coral

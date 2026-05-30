@@ -22,8 +22,8 @@ ssl_context = ssl.create_default_context(cafile=certifi.where())
 slack_client = WebClient(token=os.getenv("SLACK_TOKEN"), ssl=ssl_context)
 
 # ── Environment Config ─────────────────────────────────────────────────────
-GITHUB_USERNAME = os.getenv("GITHUB_USERNAME", "")
-GITHUB_REPO = os.getenv("GITHUB_REPO", "")
+GITHUB_USERNAME = os.getenv("GITHUB_USERNAME", "dhupthumbadiya2005")
+GITHUB_REPO = os.getenv("GITHUB_REPO", "demo-payment-service")
 SLACK_CHANNEL = os.getenv("SLACK_CHANNEL", "incidents")
 GROQ_MODEL = "llama-3.3-70b-versatile"
 

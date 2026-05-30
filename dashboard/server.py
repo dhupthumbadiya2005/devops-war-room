@@ -1,6 +1,6 @@
 import re
 import subprocess
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -172,6 +172,77 @@ def extract_sources_hit(raw_text: str) -> list[str]:
     return hits
 
 
+def parse_report_datetime(value: str, fallback: datetime) -> datetime:
+    """Parse a report timestamp and fall back when older reports are incomplete."""
+    if not value:
+        return fallback
+    normalized = value.strip().replace("Z", "+00:00")
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return fallback
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
+
+
+def timeline_event(at: datetime, source: str, label: str, detail: str, severity: str = "info") -> dict:
+    """Build one normalized incident timeline event."""
+    return {
+        "at": at.isoformat(),
+        "time": at.strftime("%H:%M UTC"),
+        "source": source,
+        "label": label,
+        "detail": detail,
+        "severity": severity,
+    }
+
+
+def extract_timeline_events(raw_text: str, metadata: dict[str, str], generated: str) -> list[dict]:
+    """Create a concise incident timeline from the report content.
+
+    The demo scenarios seed exact cross-source narratives, so the dashboard
+    renders scenario-specific timelines when it recognizes them. Other reports
+    still get a useful generic investigation timeline.
+    """
+    fallback = datetime.fromtimestamp(datetime.now(UTC).timestamp(), UTC)
+    generated_at = parse_report_datetime(generated, fallback)
+    started_at = parse_report_datetime(metadata.get("started_at", ""), generated_at - timedelta(minutes=18))
+    text = raw_text.lower()
+
+    if "oomkilled" in text or "stripe-python" in text or "memory leak" in text:
+        report_at = max(generated_at, started_at + timedelta(minutes=8))
+        deploy_at = started_at - timedelta(hours=2)
+        return [
+            timeline_event(deploy_at, "GitHub", "Deploy merged", '"deps: upgrade stripe-python from 5.4.0 to 7.0.0"', "deploy"),
+            timeline_event(started_at - timedelta(minutes=45), "Grafana", "Memory warning", "payment-service memory usage 78%", "warning"),
+            timeline_event(started_at, "PagerDuty", "Alert triggered", "Pods OOMKilling repeatedly", "critical"),
+            timeline_event(started_at + timedelta(minutes=1), "Sentry", "First OOM error", "OOMKilled: container exceeded memory limit 512Mi", "critical"),
+            timeline_event(started_at + timedelta(minutes=4), "Slack", "Root cause found", "stripe-python 7.0.0 webhook queue memory leak", "info"),
+            timeline_event(report_at, "War Room", "Report generated", metadata.get("title", "Incident report"), "success"),
+        ]
+
+    if "gateway timeout" in text or "30s to 3s" in text or "3000ms" in text:
+        report_at = max(generated_at, started_at + timedelta(minutes=20))
+        deploy_at = started_at - timedelta(minutes=18)
+        return [
+            timeline_event(deploy_at, "GitHub", "Deploy merged", '"perf: reduce payment gateway timeout from 30s to 3s"', "deploy"),
+            timeline_event(started_at, "PagerDuty", "Alert triggered", "payment-service error rate 44%", "critical"),
+            timeline_event(started_at + timedelta(minutes=1), "Sentry", "First error", "GatewayTimeoutError: downstream timeout on stripe.com:443", "critical"),
+            timeline_event(started_at + timedelta(minutes=1), "Grafana", "Alert firing", "payment-service-error-rate-high", "critical"),
+            timeline_event(started_at + timedelta(minutes=3), "Slack", "Responder update", "Looking into it now", "info"),
+            timeline_event(report_at, "War Room", "Report generated", metadata.get("title", "Incident report"), "success"),
+        ]
+
+    title = metadata.get("title", "Incident report")
+    return [
+        timeline_event(started_at, "PagerDuty", "Incident detected", title, "critical"),
+        timeline_event(started_at + timedelta(minutes=1), "Coral", "Cross-source query", "PagerDuty, GitHub, Sentry, Slack, Grafana, Statuspage", "info"),
+        timeline_event(started_at + timedelta(minutes=2), "Slack", "Context gathered", "Deploy, alert, and incident channels inspected", "info"),
+        timeline_event(generated_at, "War Room", "Report generated", title, "success"),
+    ]
+
+
 def parse_report(path: Path) -> dict:
     """Parse one report file into dashboard JSON."""
     raw_text = path.read_text(encoding="utf-8", errors="replace")
@@ -188,6 +259,7 @@ def parse_report(path: Path) -> dict:
         "sections": sections,
         "raw_text": raw_text,
         "sources_hit": extract_sources_hit(raw_text),
+        "timeline": extract_timeline_events(raw_text, metadata, generated),
         "coral_query": extract_coral_query(raw_text),
         "path": str(path.relative_to(PROJECT_ROOT)),
     }

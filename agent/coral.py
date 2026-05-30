@@ -159,7 +159,7 @@ LIMIT 5""",
         ),
         (
             "GITHUB RECENT PRs (last 3 hours)",
-            f"""SELECT title, merged_at, user__login, html_url
+            f"""SELECT title, merged_at, user__login, html_url, additions, deletions
 FROM github.pulls
 WHERE owner = '{config.GITHUB_USERNAME}'
   AND repo = '{config.GITHUB_REPO}'
@@ -169,7 +169,7 @@ LIMIT 10""",
         ),
         (
             "SENTRY ERRORS",
-            f"""SELECT title, status, first_seen, times_seen
+            f"""SELECT title, level, count, first_seen, last_seen
 FROM sentry.issues
 WHERE {config.SENTRY_ORG_COL} = 'payment-service'
 ORDER BY first_seen DESC
