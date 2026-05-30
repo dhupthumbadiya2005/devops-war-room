@@ -139,16 +139,15 @@ def send_sentry_errors():
         )
         for _ in range(31):
             try:
-                with sentry_sdk.push_scope() as scope:
-                    scope.set_tag("pod", f"payment-service-{random.randint(1, 3)}")
-                    scope.set_tag("memory_mb", str(random.randint(480, 512)))
-                    scope.set_extra("heap_used", f"{random.randint(85, 98)}%")
-                    raise MemoryError(
-                        "OOMKilled: container exceeded memory limit 512Mi "
-                        "— heap usage 94% before kill signal"
-                    )
+                raise MemoryError(
+                    "OOMKilled: container exceeded memory limit 512Mi "
+                    f"— heap usage {random.randint(85, 98)}% before kill signal "
+                    f"— pod payment-service-{random.randint(1, 3)} "
+                    f"— memory {random.randint(480, 512)}Mi/512Mi"
+                )
             except MemoryError as exc:
                 sentry_sdk.capture_exception(exc)
+            time.sleep(0.1)
 
         for _ in range(12):
             try:
@@ -283,7 +282,6 @@ The agent will investigate in ~30 seconds.
 def main():
     print("Scenario 2 — Memory Leak from Dependency Upgrade")
     pr_number = create_and_merge_pr()
-    send_sentry_errors()
     post_slack_messages()
     trigger_pagerduty()
     print_summary(pr_number)
